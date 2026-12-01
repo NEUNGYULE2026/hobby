@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.99
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.100
+ *
+ * v3.100 변경 (2026-12-01)
+ *  - 월마감 예상매출 합계 돋보기 팝업: ①**'(공통)' 고정 라벨 제거** — commonTableHTML을 buildCommonContent(_ft0.commonGrid, **true**)로 호출(noLabel). ②**[대괄호] 안 텍스트 볼드** — buildCommonContent에 boldBr(escape 후 `\[([^\]\n]+)\]`→`<strong>[$1]</strong>`) 추가해 renderText·captionHTML에 적용, openReasonModal 비고 텍스트도 줄 위치 무관 전역 [대괄호] 볼드로 확장(기존 줄 시작만). 소괄호()는 영향 없음. (표시만, 데이터 무관)
  *
  * v3.99 변경 (2026-11-26)
  *  - 마감예상/공통 팝업 표(buildCommonContent) **셀 정렬 규칙 추가**: ①세로병합 없는 표(마감예상 '상단')는 **합계 행 이전 내역 행의 구분(=행 첫 텍스트 셀, 병합 cs>1·선두 빈 열 무관) → 좌측+들여쓰기(td.lbl-l, ≈5칸)** ②세로병합 있는 표(주요사업상세 '하단')는 **구분 텍스트 셀 → 중앙(td.lbl-c)**, 그룹 병합셀 포함 ③**값이 '-'(실적없음) → 우측+여백(td.dash, ≈3칸)**. ⚠️구분 셀이 colspan=2 병합이라 '병합→중앙'보다 '구분(첫 텍스트셀)→좌측' 판정을 **우선**해야 함(labelDone 플래그). renderTable vmerge/detail 판정. style.css v3.49 .dash/.lbl-l/.lbl-c. 데이터·집계 무관(표시만). ※월별 매출현황 계층형 소계 상단 순서(2026-11-19 타담당자 수정) 그대로 유지.
@@ -837,7 +840,7 @@ function renderMonthlySales(ms) {
     if (nz(_ft0.part2Remark)) _fLines.push('(ELT-총판)\n' + nz(_ft0.part2Remark));
     forecastReason = _fLines.join('\n\n');
   }
-  const commonTableHTML = buildCommonContent(_ft0.commonGrid); // (공통) — 합계행 비고 시트명 내용을 표/텍스트 블록으로 렌더
+  const commonTableHTML = buildCommonContent(_ft0.commonGrid, true); // 월마감 예상매출 합계 돋보기 — 시트명 내용 렌더. '(공통)' 라벨 제외(2026-12-01)
   const closingHTML = buildCommonContent(ms.closingGrid, true);  // (8월) 마감 실적 — 표 라벨 행 비고(K)열 시트명 내용. 표 밖 버튼으로 노출. 2번째 인자 true=‘(공통)’ 라벨 제외
   const showReason = rows.some(r => nz(r.remark)) || !!forecastReason || !!commonTableHTML;
   const REASON_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>`;
@@ -1025,6 +1028,7 @@ function buildCommonContent(grid, noLabel) {
   const norm = c => (c == null ? null : (typeof c === 'object' ? { v: nz(c.v), rs: c.rs || 1, cs: c.cs || 1 } : { v: nz(c), rs: 1, cs: 1 }));
   const G = grid.map(r => r.map(norm));
   const numRe = v => { const s = nz(v).replace(/[\s원]/g, ''); return s !== '' && /^-?[\d,]+(\.\d+)?%?$/.test(s); };
+  const boldBr = s => s.replace(/\[([^\]\n]+)\]/g, '<strong>[$1]</strong>');   // [대괄호] 안 텍스트 볼드(2026-12-01) — escape 이후 적용
   const nonEmpty = row => row.filter(c => c && c.v !== '');
   const filled = row => nonEmpty(row).length;
   const startsStar = row => { const a = nonEmpty(row); return a.length > 0 && a[0].v.charAt(0) === '*'; };
@@ -1069,7 +1073,7 @@ function buildCommonContent(grid, noLabel) {
     const line = r => {
       const cs = nonEmpty(r); if (!cs.length) return '';
       const left = cs[0].v; const right = cs.slice(1).map(c => c.v).join('  ');
-      return `<span class="cap-line"><span class="cap-title">${escape(left)}</span>${right ? `<span class="cap-unit">${escape(right)}</span>` : ''}</span>`;
+      return `<span class="cap-line"><span class="cap-title">${boldBr(escape(left))}</span>${right ? `<span class="cap-unit">${boldBr(escape(right))}</span>` : ''}</span>`;
     };
     const inner = capRows.map(line).filter(Boolean).join('');
     return inner ? `<caption class="reason-common-cap">${inner}</caption>` : '';
@@ -1114,7 +1118,7 @@ function buildCommonContent(grid, noLabel) {
   const renderText = (rows, isCaption) => {
     const lines = rows.map(r => r.filter(c => c && c.v !== '').map(c => c.v).join('  ')).filter(l => l !== '');
     if (!lines.length) return '';
-    return `<div class="reason-common-text${isCaption ? ' reason-common-cap' : ''}">${escape(lines.join('\n'))}</div>`;
+    return `<div class="reason-common-text${isCaption ? ' reason-common-cap' : ''}">${boldBr(escape(lines.join('\n')))}</div>`;
   };
 
   // 2) 각 영역 독립 렌더: 영역 열 정리 → 행 타입(텍스트/표) 런 분할 → 표 바로 앞 텍스트는 그 표의 캡션(<caption>)으로, 나머지는 텍스트 블록
@@ -1208,7 +1212,7 @@ function openReasonModal(text, extraHTML, titleOverride) {
   // 텍스트: HTML 이스케이프 후 (지사)/(총판)/(공통) 접두어만 볼드(개행은 white-space:pre-wrap가 렌더). extraHTML(공통 표)은 그 아래에.
   const boldText = escape(text || "")
     .replace(/\((중고등-지사|ELT-총판|공통)\)/g, '<strong>($1)</strong>')
-    .replace(/^\[([^\]\n]+)\]/gm, '<strong>[$1]</strong>');   // 예상마감 개별 팀/파트 팝업의 '[팀/파트명]' 접두어 볼드
+    .replace(/\[([^\]\n]+)\]/g, '<strong>[$1]</strong>');   // [대괄호] 안 텍스트 볼드(줄 위치 무관, 2026-12-01) — 예: '[팀/파트명]', 본문 내 [강조]
   bodyEl.innerHTML =
     (boldText ? `<div class="reason-text">${boldText}</div>` : '') + (extraHTML || '');
   // (공통) 표가 있으면 모달 폭 확장(표 잘림 방지)
