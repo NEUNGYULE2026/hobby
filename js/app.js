@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.106
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.107
+ *
+ * v3.107 변경 (2026-12-03)
+ *  - 수량 표 헤더를 form 그대로 **단행(2단 헤더 폐기)**: 사업|채널|분류|**(12월) 목표 수량**|**( ~12월 02일) 누적 실적**|**진척율(총출고기준)**. 기존 '목표/실적' 그룹 + '총출고(수량)' 하위행 2단 구조 제거(form엔 단행). 헤더 문구는 qty-sales-data의 targetLabel/actualLabel/progressLabel/progressBasis로(=form 헤더 셀 그대로 생성). qty-data v2.3. 수치·구조·집계 불변. (표시만)
  *
  * v3.106 변경 (2026-12-03)
  *  - 수량 표 form 항목 정합: **'기타' 채널 행은 form에 있을 때만 렌더**(buildQtyTable `if (b.etc)`, bizSpan 조건부). OUP는 현재 form에 기타 채널이 없어 총판→온라인→합계로 바로(기존엔 빈 '기타 · -' 행이 잘못 노출됨). qty-sales-data v2.2: 생성 시 form에 '기타' 채널 행 없으면 `etc=null`(강제 생성 제거). 영어·B&G는 기타(지마켓(교구), 직납등) 유지. 수치·집계 불변. (표시만)
@@ -872,23 +875,22 @@ function buildQtyTable() {
     // 합계(사업별)
     body += `<tr class="total">${bizCell()}<td class="qt-ch" colspan="2">합계</td>${vcells(totT, totA)}</tr>`;
   });
-  const tgtG = escape(Q.targetLabel || "(12월) 목표");
+  // 헤더는 form 그대로 단행(목표=(12월) 목표 수량 / 실적=(~기준일) 누적 실적 / 진척율+보조)
+  const tgtG = escape(Q.targetLabel || "(12월) 목표 수량");
   const actG = escape(Q.actualLabel || "누적 실적");
+  const progL = escape(Q.progressLabel || "진척율");
+  const progB = escape(Q.progressBasis || "(총출고기준)");
   return `
     <table class="sales-table sales-2tier qty-table">
       <colgroup><col style="width:10%"/><col style="width:10%"/><col style="width:22%"/><col style="width:19%"/><col style="width:19%"/><col style="width:20%"/></colgroup>
       <thead>
         <tr>
-          <th rowspan="2" class="tm">사업</th>
-          <th rowspan="2" class="tm">채널</th>
-          <th rowspan="2" class="tm">분류</th>
+          <th class="tm">사업</th>
+          <th class="tm">채널</th>
+          <th class="tm">분류</th>
           <th class="grp gsep">${tgtG}</th>
           <th class="grp gsep">${actG}</th>
-          <th rowspan="2" class="num gsep prog-th">진척율<span class="prog-basis">(총출고 기준)</span></th>
-        </tr>
-        <tr>
-          <th class="num sub tgt gsep">총출고(수량)</th>
-          <th class="num sub gsep">총출고(수량)</th>
+          <th class="num gsep prog-th">${progL}${progB ? `<span class="prog-basis">${progB}</span>` : ""}</th>
         </tr>
       </thead>
       <tbody>${body}</tbody>

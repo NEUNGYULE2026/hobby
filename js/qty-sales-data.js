@@ -8,8 +8,10 @@
 const QTY_SALES = {
   "cut": "2026-12-02",
   "asOf": "2026-12-03",
-  "targetLabel": "(12월) 목표",
-  "actualLabel": "( ~12월 02일) 누적 실적",
+  "targetLabel": "(12월) 목표 수량",
+  "actualLabel": "(~12월 02일) 누적 실적",
+  "progressLabel": "진척율",
+  "progressBasis": "(총출고기준)",
   "businesses": [
     {
       "name": "영어",
