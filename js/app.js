@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.100
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.101
+ *
+ * v3.101 변경 (2026-12-03)
+ *  - 마감예상(버튼) 팝업 '그룹형(팀 세로병합|사업 2열 구분)' 표의 **사업 셀 좌측정렬**: buildCommonContent renderTable에서 캡션에 '마감/예상' 포함된 표만(bizLeft) **2열째(사업, cs=1 텍스트) → td.biz-l 좌측**, 팀(1열째)·합계·반품(cs=2)은 중앙(lbl-c) 유지. '주요 사업 상세'(영어|채널) 표는 캡션 불일치로 **기존 중앙(lbl-c) 그대로**. (세로병합 그룹표라 기존 'vmerge→전부 중앙'을 사업 열만 좌측으로 분기) ②**시트 셀 선두 공백 반영**: Code.gs가 선두공백 보존값 vr(후행만 trim)을 내려주면(v3.25), biz-l·lbl-l 셀을 vr로 렌더(css white-space:pre) → 구글시트에서 공백으로 수동 들여쓰기 가능. vr은 norm·trimRegionCols로 전파, 로직·집계는 전부 v(trim) 사용. ※ Code.gs v3.25 재배포 시 공백 반영 활성화(미배포여도 좌측정렬은 즉시 적용). 데이터·집계 무관(표시만). ※월별 매출현황 계층형 소계 상단 순서(2026-11-19 타담당자 수정) 그대로 유지.
  *
  * v3.100 변경 (2026-12-01)
  *  - 월마감 예상매출 합계 돋보기 팝업: ①**'(공통)' 고정 라벨 제거** — commonTableHTML을 buildCommonContent(_ft0.commonGrid, **true**)로 호출(noLabel). ②**[대괄호] 안 텍스트 볼드** — buildCommonContent에 boldBr(escape 후 `\[([^\]\n]+)\]`→`<strong>[$1]</strong>`) 추가해 renderText·captionHTML에 적용, openReasonModal 비고 텍스트도 줄 위치 무관 전역 [대괄호] 볼드로 확장(기존 줄 시작만). 소괄호()는 영향 없음. (표시만, 데이터 무관)
@@ -1025,7 +1028,8 @@ function buildCommonContent(grid, noLabel) {
   if (!grid || !grid.length) return '';
   const nz = s => String(s == null ? "" : s).trim();
   // 셀 정규화: null=병합 피복, 문자열=구형, 객체={v,rs,cs}
-  const norm = c => (c == null ? null : (typeof c === 'object' ? { v: nz(c.v), rs: c.rs || 1, cs: c.cs || 1 } : { v: nz(c), rs: 1, cs: 1 }));
+  // vr = 시트 셀의 '선두 공백 보존' 표시값(후행만 제거). Code.gs가 선두공백 있을 때만 내려줌 → 수동 들여쓰기 반영용. 로직/집계는 전부 v(trim) 사용.
+  const norm = c => (c == null ? null : (typeof c === 'object' ? { v: nz(c.v), vr: (c.vr != null ? String(c.vr).replace(/\s+$/, '') : null), rs: c.rs || 1, cs: c.cs || 1 } : { v: nz(c), vr: null, rs: 1, cs: 1 }));
   const G = grid.map(r => r.map(norm));
   const numRe = v => { const s = nz(v).replace(/[\s원]/g, ''); return s !== '' && /^-?[\d,]+(\.\d+)?%?$/.test(s); };
   const boldBr = s => s.replace(/\[([^\]\n]+)\]/g, '<strong>[$1]</strong>');   // [대괄호] 안 텍스트 볼드(2026-12-01) — escape 이후 적용
@@ -1061,7 +1065,7 @@ function buildCommonContent(grid, noLabel) {
         const c = r[j];
         if (c === null) { out.push(null); continue; }
         let cs = 0; for (let k = j; k < j + c.cs; k++) if (keepSet.has(k)) cs++;
-        out.push({ v: c.v, rs: c.rs, cs: Math.max(1, cs) });
+        out.push({ v: c.v, vr: c.vr, rs: c.rs, cs: Math.max(1, cs) });
       }
       return out;
     });
@@ -1086,7 +1090,10 @@ function buildCommonContent(grid, noLabel) {
     const isSumRow = r => { const a = nonEmpty(r); return a.length > 0 && /합계|소계|총계/.test(a[0].v); };  // '합계'류 행 → 볼드+배경(.sum-row)
     // 이 표에 세로병합(그룹 구분)이 있는지 → '주요 사업 상세'류(하단) 판별. 있으면 구분 텍스트 중앙, 없으면(마감예상류 상단) 합계 위 구분 좌측+들여쓰기.
     const vmerge = rows.some(r => r.some(c => c && c.rs > 1));
-    // cls 규칙(td): ① v==='-'(실적없음) → 우측+여백(dash) ② 병합 → 중앙(mg) ③ 숫자 → 우측(num) ④ 그룹표(하단) 텍스트 → 중앙(lbl-c) ⑤ 비그룹표(상단) 합계 위 1열 텍스트 → 좌측+들여쓰기(lbl-l)
+    // 그룹표(팀|사업 2열 구분)라도 '마감(예상)' 표만 사업(2열째) 좌측정렬. '주요 사업 상세'(영어|채널)는 기존 중앙 유지.
+    const capText = (capRows || []).map(r => (r || []).filter(c => c && c.v !== '').map(c => c.v).join(' ')).join(' ');
+    const bizLeft = /마감|예상/.test(capText);
+    // cls 규칙(td): ① v==='-'(실적없음) → 우측+여백(dash) ② 숫자 → 우측(num) ③ (마감예상 그룹표) 사업=2열째 텍스트 → 좌측(biz-l) ④ 그 외 그룹표 텍스트(팀/합계/채널) → 중앙(lbl-c) ⑤ 비그룹표 합계 위 구분 → 좌측+들여쓰기(lbl-l) ⑥ 병합 → 중앙(mg)
     const tr = (r, tag, rowCls, detail) => {
       let labelDone = false;   // 행의 '첫 텍스트 셀'(=구분) 1회만 처리 — 선두 빈 열이 있어도 구분을 정확히 지목
       return `<tr${rowCls ? ` class="${rowCls}"` : ''}>` + r.map((c, j) => {
@@ -1096,14 +1103,20 @@ function buildCommonContent(grid, noLabel) {
       let k = '';
       if (tag === 'td') {
         if (c.v === '-') k = 'dash';                                        // 실적없음 '-' → 우측+여백
-        else if (vmerge) k = numRe(c.v) ? 'num' : (c.v === '' ? '' : 'lbl-c'); // 하단 그룹표: 숫자 우측, 구분/병합 텍스트 중앙
+        else if (vmerge) {                                                  // 그룹표(세로병합 있음)
+          if (numRe(c.v)) k = 'num';                                        // 숫자 → 우측
+          else if (c.v === '') k = '';
+          else if (bizLeft && j === 1 && c.cs === 1) k = 'biz-l';           // (마감예상) 사업=2열째 단일셀 텍스트 → 좌측+시트공백 반영
+          else k = 'lbl-c';                                                 // 팀/합계/반품/주요사업상세 채널 등 → 중앙
+        }
         else if (detail && isText && !labelDone) { k = 'lbl-l'; labelDone = true; } // 상단 비그룹표: 합계 위 구분(행 첫 텍스트셀, 병합 cs>1 포함) 좌측+들여쓰기
         else if (merged) k = 'mg';                                          // 그 외 병합 → 중앙
         else if (numRe(c.v)) k = 'num';                                     // 숫자 → 우측
       } else { k = merged ? 'mg' : (numRe(c.v) ? 'num' : ''); }   // 헤더: 기존 유지(숫자여도 중앙)
       const cls = k ? ` class="${k}"` : '';
       const span = (c.rs > 1 ? ` rowspan="${c.rs}"` : '') + (c.cs > 1 ? ` colspan="${c.cs}"` : '');
-      return `<${tag}${cls}${span}>${escape(c.v)}</${tag}>`;
+      const dispV = ((k === 'biz-l' || k === 'lbl-l') && c.vr) ? escape(c.vr) : escape(c.v);  // 좌측 라벨은 시트 선두공백 보존값(vr)으로 렌더
+      return `<${tag}${cls}${span}>${dispV}</${tag}>`;
     }).join('') + '</tr>'; };
     const head = rows.slice(0, headerCount).map(r => tr(r, 'th', '', false)).join('');
     let sumSeen = false;
