@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.101
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.102
+ *
+ * v3.102 변경 (2026-12-03)
+ *  - **'🆕 26신간 일별 추세' 패널 숨김**(월별 매출현황 영역 하단 접이식). `NEWITEM_HIDDEN=true` 플래그 추가 → `newItemAvailable()`이 즉시 false 반환 → build/bind 모두 차단(패널 미생성). 데이터(NEWITEM_DAILY)·렌더 함수·드롭다운 로직은 전부 보존 → 다시 노출하려면 `NEWITEM_HIDDEN=false`. (표시만, 데이터·집계 무관)
  *
  * v3.101 변경 (2026-12-03)
  *  - 마감예상(버튼) 팝업 '그룹형(팀 세로병합|사업 2열 구분)' 표의 **사업 셀 좌측정렬**: buildCommonContent renderTable에서 캡션에 '마감/예상' 포함된 표만(bizLeft) **2열째(사업, cs=1 텍스트) → td.biz-l 좌측**, 팀(1열째)·합계·반품(cs=2)은 중앙(lbl-c) 유지. '주요 사업 상세'(영어|채널) 표는 캡션 불일치로 **기존 중앙(lbl-c) 그대로**. (세로병합 그룹표라 기존 'vmerge→전부 중앙'을 사업 열만 좌측으로 분기) ②**시트 셀 선두 공백 반영**: Code.gs가 선두공백 보존값 vr(후행만 trim)을 내려주면(v3.25), biz-l·lbl-l 셀을 vr로 렌더(css white-space:pre) → 구글시트에서 공백으로 수동 들여쓰기 가능. vr은 norm·trimRegionCols로 전파, 로직·집계는 전부 v(trim) 사용. ※ Code.gs v3.25 재배포 시 공백 반영 활성화(미배포여도 좌측정렬은 즉시 적용). 데이터·집계 무관(표시만). ※월별 매출현황 계층형 소계 상단 순서(2026-11-19 타담당자 수정) 그대로 유지.
@@ -2132,10 +2135,12 @@ function renderTrendChart() {
  *  · 기능 자체가 2026-12-31까지만 노출(이후 숨김)
  * ============================================================ */
 const NEWITEM_END = "2026-12-31";
+const NEWITEM_HIDDEN = true;   // 26신간 일별 추세 패널 숨김(2026-12-03 요청). 다시 노출하려면 false로. 데이터/로직은 그대로 보존.
 const newItemState = { ch: "전체", code: null, metric: "수량" };
 let newItemChart = null;
 
 function newItemAvailable() {
+  if (NEWITEM_HIDDEN) return false;   // 숨김 플래그 ON → 패널 미생성(build·bind 모두 차단)
   if (typeof NEWITEM_DAILY === "undefined" || typeof Chart === "undefined") return false;
   // 기능 유지 기한: 2026-12-31까지만 노출
   const today = new Date(); today.setHours(0, 0, 0, 0);
