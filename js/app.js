@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.105
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.106
+ *
+ * v3.106 변경 (2026-12-03)
+ *  - 수량 표 form 항목 정합: **'기타' 채널 행은 form에 있을 때만 렌더**(buildQtyTable `if (b.etc)`, bizSpan 조건부). OUP는 현재 form에 기타 채널이 없어 총판→온라인→합계로 바로(기존엔 빈 '기타 · -' 행이 잘못 노출됨). qty-sales-data v2.2: 생성 시 form에 '기타' 채널 행 없으면 `etc=null`(강제 생성 제거). 영어·B&G는 기타(지마켓(교구), 직납등) 유지. 수치·집계 불변. (표시만)
  *
  * v3.105 변경 (2026-12-03)
  *  - 수량 표(buildQtyTable) 미세조정: ①**사업·채널 열 폭 축소(13→10%)·분류 열 확대(14→22%)**(colgroup). ②**분류↔목표 경계 세로 실선 추가** — 목표 값 셀에 `.gsep`(기존 목표↔실적·실적↔진척만 있던 것 → 목표 셀 좌측에도) 적용해 본문까지 구분선 연결. ③qty-sales-data v2.1: 실적 그룹 라벨 '( ~12월 02일) 누적 실적'으로(매출 탭과 통일), 생성 파서 헤더행 자동 감지(form 헤더 단행화 대응). 목표·실적 수치·구조 불변. (표시만)
@@ -841,7 +844,7 @@ function buildQtyTable() {
     const hasOffSub = offRows.length >= 2;
     const offSpan = offRows.length + (hasOffSub ? 1 : 0);
     const onSpan = (b.online || []).length + 1;
-    const bizSpan = offSpan + onSpan + 1 /*기타*/ + 1 /*합계*/;
+    const bizSpan = offSpan + onSpan + (b.etc ? 1 : 0) /*기타(form에 있을 때만)*/ + 1 /*합계*/;
     const offT = offRows.reduce((s, x) => s + x.t, 0), offA = offRows.reduce((s, x) => s + x.a, 0);
     const onT = (b.online || []).reduce((s, x) => s + x.t, 0), onA = (b.online || []).reduce((s, x) => s + x.a, 0);
     const totT = offT + onT + (b.etc ? b.etc.t : 0), totA = offA + onA + (b.etc ? b.etc.a : 0);
@@ -859,12 +862,13 @@ function buildQtyTable() {
       body += `<tr class="normal">${bizCell()}${ch}<td class="c-ms-biz">${escape(r.분류)}</td>${vcells(r.t, r.a)}</tr>`;
     });
     body += `<tr class="subtotal"><td class="c-ms-biz">소계</td>${vcells(onT, onA)}</tr>`;
-    // 기타(채널=기타). 분류 라벨 있으면(form, 예 '지마켓(교구), 직납등') 채널+분류 분리, 없으면 병합
-    const etcLbl = (b.etc && b.etc.분류) ? String(b.etc.분류) : "";
-    const etcT = b.etc ? b.etc.t : 0, etcA = b.etc ? b.etc.a : 0;
-    body += etcLbl
-      ? `<tr class="normal">${bizCell()}<td class="qt-ch">기타</td><td class="c-ms-biz">${escape(etcLbl)}</td>${vcells(etcT, etcA)}</tr>`
-      : `<tr class="normal">${bizCell()}<td class="qt-ch" colspan="2">기타</td>${vcells(etcT, etcA)}</tr>`;
+    // 기타(채널=기타) — form에 '기타' 채널 행이 있을 때만 렌더(없으면 생략, 예 OUP). 분류 라벨 있으면 채널+분류 분리, 없으면 병합
+    if (b.etc) {
+      const etcLbl = b.etc.분류 ? String(b.etc.분류) : "";
+      body += etcLbl
+        ? `<tr class="normal">${bizCell()}<td class="qt-ch">기타</td><td class="c-ms-biz">${escape(etcLbl)}</td>${vcells(b.etc.t, b.etc.a)}</tr>`
+        : `<tr class="normal">${bizCell()}<td class="qt-ch" colspan="2">기타</td>${vcells(b.etc.t, b.etc.a)}</tr>`;
+    }
     // 합계(사업별)
     body += `<tr class="total">${bizCell()}<td class="qt-ch" colspan="2">합계</td>${vcells(totT, totA)}</tr>`;
   });
