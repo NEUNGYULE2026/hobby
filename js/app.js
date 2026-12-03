@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.104
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.105
+ *
+ * v3.105 변경 (2026-12-03)
+ *  - 수량 표(buildQtyTable) 미세조정: ①**사업·채널 열 폭 축소(13→10%)·분류 열 확대(14→22%)**(colgroup). ②**분류↔목표 경계 세로 실선 추가** — 목표 값 셀에 `.gsep`(기존 목표↔실적·실적↔진척만 있던 것 → 목표 셀 좌측에도) 적용해 본문까지 구분선 연결. ③qty-sales-data v2.1: 실적 그룹 라벨 '( ~12월 02일) 누적 실적'으로(매출 탭과 통일), 생성 파서 헤더행 자동 감지(form 헤더 단행화 대응). 목표·실적 수치·구조 불변. (표시만)
  *
  * v3.104 변경 (2026-12-03)
  *  - 수량 탭 UI 보강: ①**매출/수량 버튼을 가마감 버튼과 같은 행**(.sales-head: 탭 좌·가마감 우)으로 이동, 세그먼트(붙은 토글) 형태로 전환(css v3.52). 가마감 버튼은 매출 탭에서만 노출(수량 탭 전환 시 visibility 숨김). ②form 개정 반영 — `buildQtyTable` **기타 채널에 분류 라벨**(form, 예 '지마켓(교구), 직납등') 있으면 채널+분류 분리 렌더, 없으면 병합. qty-sales-data.js v2(분류 라벨 form 그대로: 온라인 '기타(네이버,자사몰)' 등; 목표·실적 수치 불변). 집계·거래처 매핑 무관(표시만).
@@ -831,7 +834,7 @@ function buildQtyTable() {
   const Q = QTY_SALES;
   const nf = v => (v === null || v === undefined || Number(v) === 0) ? "-" : Number(v).toLocaleString("en-US");
   const pf = (a, t) => { if (!t || Number(t) === 0) return "-"; const p = (Number(a) / Number(t)) * 100; return Math.abs(p) < 0.05 ? "-" : p.toFixed(1) + "%"; };
-  const vcells = (t, a) => `<td class="num">${nf(t)}</td><td class="num gsep">${nf(a)}</td><td class="num gsep">${pf(a, t)}</td>`;
+  const vcells = (t, a) => `<td class="num gsep">${nf(t)}</td><td class="num gsep">${nf(a)}</td><td class="num gsep">${pf(a, t)}</td>`;
   let body = "";
   Q.businesses.forEach(b => {
     const offRows = b.offline || [];
@@ -869,7 +872,7 @@ function buildQtyTable() {
   const actG = escape(Q.actualLabel || "누적 실적");
   return `
     <table class="sales-table sales-2tier qty-table">
-      <colgroup><col style="width:13%"/><col style="width:13%"/><col style="width:14%"/><col style="width:20%"/><col style="width:20%"/><col style="width:20%"/></colgroup>
+      <colgroup><col style="width:10%"/><col style="width:10%"/><col style="width:22%"/><col style="width:19%"/><col style="width:19%"/><col style="width:20%"/></colgroup>
       <thead>
         <tr>
           <th rowspan="2" class="tm">사업</th>
