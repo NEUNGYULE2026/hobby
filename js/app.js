@@ -813,6 +813,71 @@ function renderKpiDetailBody(bodyEl, rows) {
  *   - 비고 있으면 진척율 셀에 ⓘ 아이콘 + 툴팁
  *   - 월별 마감 예상매출 합계 행 (있으면) 합계 바로 아래에 추가
  * ============================================================ */
+/* ============================================================
+ * 월별 매출현황 '수량' 탭 — QTY_SALES(루트 qty-sales-data.js) 렌더
+ *  구글시트 미연동. 목표=form, 실적=판매로우데이터 수량 집계(추세 방식). 매출 탭과 톤&매너 동일.
+ *  계층: 사업(영어/B&G/OUP) × 채널[지사·총판/온라인/기타] × 분류. 소계·합계는 리프 합으로 계산.
+ * ============================================================ */
+function qtyAvailable() { return typeof QTY_SALES !== "undefined" && QTY_SALES && Array.isArray(QTY_SALES.businesses) && QTY_SALES.businesses.length > 0; }
+
+function buildQtyTable() {
+  if (!qtyAvailable()) return "";
+  const Q = QTY_SALES;
+  const nf = v => (v === null || v === undefined || Number(v) === 0) ? "-" : Number(v).toLocaleString("en-US");
+  const pf = (a, t) => { if (!t || Number(t) === 0) return "-"; const p = (Number(a) / Number(t)) * 100; return Math.abs(p) < 0.05 ? "-" : p.toFixed(1) + "%"; };
+  const vcells = (t, a) => `<td class="num">${nf(t)}</td><td class="num gsep">${nf(a)}</td><td class="num gsep">${pf(a, t)}</td>`;
+  let body = "";
+  Q.businesses.forEach(b => {
+    const offRows = b.offline || [];
+    const hasOffSub = offRows.length >= 2;
+    const offSpan = offRows.length + (hasOffSub ? 1 : 0);
+    const onSpan = (b.online || []).length + 1;
+    const bizSpan = offSpan + onSpan + 1 /*기타*/ + 1 /*합계*/;
+    const offT = offRows.reduce((s, x) => s + x.t, 0), offA = offRows.reduce((s, x) => s + x.a, 0);
+    const onT = (b.online || []).reduce((s, x) => s + x.t, 0), onA = (b.online || []).reduce((s, x) => s + x.a, 0);
+    const totT = offT + onT + (b.etc ? b.etc.t : 0), totA = offA + onA + (b.etc ? b.etc.a : 0);
+    let bizDone = false;
+    const bizCell = () => { if (bizDone) return ""; bizDone = true; return `<td class="qt-biz tm" rowspan="${bizSpan}">${escape(b.name)}</td>`; };
+    // 오프라인(지사/총판)
+    offRows.forEach((r, i) => {
+      const ch = i === 0 ? `<td class="qt-ch" rowspan="${offSpan}">${escape(b.offLabel)}</td>` : "";
+      body += `<tr class="normal">${bizCell()}${ch}<td class="c-ms-biz">${escape(r.분류)}</td>${vcells(r.t, r.a)}</tr>`;
+    });
+    if (hasOffSub) body += `<tr class="subtotal"><td class="c-ms-biz">소계</td>${vcells(offT, offA)}</tr>`;
+    // 온라인
+    (b.online || []).forEach((r, i) => {
+      const ch = i === 0 ? `<td class="qt-ch" rowspan="${onSpan}">온라인</td>` : "";
+      body += `<tr class="normal">${bizCell()}${ch}<td class="c-ms-biz">${escape(r.분류)}</td>${vcells(r.t, r.a)}</tr>`;
+    });
+    body += `<tr class="subtotal"><td class="c-ms-biz">소계</td>${vcells(onT, onA)}</tr>`;
+    // 기타(채널=기타, 분류 없음 → 채널+분류 병합)
+    body += `<tr class="normal">${bizCell()}<td class="qt-ch" colspan="2">기타</td>${vcells(b.etc ? b.etc.t : 0, b.etc ? b.etc.a : 0)}</tr>`;
+    // 합계(사업별)
+    body += `<tr class="total">${bizCell()}<td class="qt-ch" colspan="2">합계</td>${vcells(totT, totA)}</tr>`;
+  });
+  const tgtG = escape(Q.targetLabel || "(12월) 목표");
+  const actG = escape(Q.actualLabel || "누적 실적");
+  return `
+    <table class="sales-table sales-2tier qty-table">
+      <colgroup><col style="width:13%"/><col style="width:13%"/><col style="width:14%"/><col style="width:20%"/><col style="width:20%"/><col style="width:20%"/></colgroup>
+      <thead>
+        <tr>
+          <th rowspan="2" class="tm">사업</th>
+          <th rowspan="2" class="tm">채널</th>
+          <th rowspan="2" class="tm">분류</th>
+          <th class="grp gsep">${tgtG}</th>
+          <th class="grp gsep">${actG}</th>
+          <th rowspan="2" class="num gsep prog-th">진척율<span class="prog-basis">(총출고 기준)</span></th>
+        </tr>
+        <tr>
+          <th class="num sub tgt gsep">총출고(수량)</th>
+          <th class="num sub gsep">총출고(수량)</th>
+        </tr>
+      </thead>
+      <tbody>${body}</tbody>
+    </table>`;
+}
+
 function renderMonthlySales(ms) {
   const el = document.getElementById("monthly-sales");
   if (!el) return;
@@ -987,15 +1052,30 @@ function renderMonthlySales(ms) {
     ? `<div class="sales-toolbar"><button class="closing-btn" type="button">${escape(closingLabel)}</button></div>`
     : "";
 
+  const hasQty = qtyAvailable();
+  const salesInner = `${closingBar}${tableHtml}${ms.note ? `<div class="sales-note">${escape(ms.note)}</div>` : ""}`;
+  const bodyHTML = hasQty
+    ? `
+      <div class="ms-tabs" role="tablist">
+        <button class="ms-tab on" type="button" data-mtab="sales">매출</button>
+        <button class="ms-tab" type="button" data-mtab="qty">수량</button>
+      </div>
+      <div class="ms-pane" data-mpane="sales">${salesInner}</div>
+      <div class="ms-pane" data-mpane="qty" hidden>${buildQtyTable()}</div>`
+    : salesInner;
   el.innerHTML = `
     <div class="sales-block">
-      ${closingBar}
-      ${tableHtml}
-      ${ms.note ? `<div class="sales-note">${escape(ms.note)}</div>` : ""}
+      ${bodyHTML}
       ${buildNewItemExpander()}
       ${buildTrendExpander()}
     </div>
   `;
+  // 매출/수량 탭 전환
+  el.querySelectorAll('.ms-tab').forEach(t => t.addEventListener('click', () => {
+    const which = t.getAttribute('data-mtab');
+    el.querySelectorAll('.ms-tab').forEach(x => x.classList.toggle('on', x === t));
+    el.querySelectorAll('.ms-pane').forEach(p => { p.hidden = p.getAttribute('data-mpane') !== which; });
+  }));
 
   el.querySelectorAll('.reason-btn').forEach(btn => {
     btn.addEventListener('click', () => {
