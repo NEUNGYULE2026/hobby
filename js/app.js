@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.103
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.104
+ *
+ * v3.104 변경 (2026-12-03)
+ *  - 수량 탭 UI 보강: ①**매출/수량 버튼을 가마감 버튼과 같은 행**(.sales-head: 탭 좌·가마감 우)으로 이동, 세그먼트(붙은 토글) 형태로 전환(css v3.52). 가마감 버튼은 매출 탭에서만 노출(수량 탭 전환 시 visibility 숨김). ②form 개정 반영 — `buildQtyTable` **기타 채널에 분류 라벨**(form, 예 '지마켓(교구), 직납등') 있으면 채널+분류 분리 렌더, 없으면 병합. qty-sales-data.js v2(분류 라벨 form 그대로: 온라인 '기타(네이버,자사몰)' 등; 목표·실적 수치 불변). 집계·거래처 매핑 무관(표시만).
  *
  * v3.103 변경 (2026-12-03)
  *  - **월별 매출현황 '매출/수량' 좌측 탭 신설**. 매출 탭=기존 전체(가마감 버튼+계층표+월마감), 수량 탭=루트 `qty-sales-data.js`(QTY_SALES) 렌더(구글시트 미연동). `buildQtyTable()`: 사업(영어/B&G/OUP)×채널[지사·총판/온라인/기타]×분류 계층표(매출 탭 톤&매너: 소계 소프트블루·합계 브랜드블루·진척율), 소계/합계=리프 합 계산, 0·0% → '-'. 월마감 예상매출 합계 **미포함**(수량 탭). 탭 전환 JS(.ms-tab/.ms-pane). QTY_SALES 없으면 탭 미노출(기존 매출표 그대로). 추세/26신간 패널은 탭 하단 공통 유지. **수량 실적=판매로우데이터 수량 집계**(영어=출판중고등+수험영어, B&G/OUP=ELT국내 품목A/B, 납품·수량>0·공급율10제외; 채널=총판[신간=배본≥45·기간본=총판-배본]/온라인[대표거래처+기타C009898·C200502]/기타; 쿠팡 진행월 병합; 12월 MTD 컷 12/02). 목표=form/매줄현황(수량).xlsx. css v3.51(.ms-tab/.qty-table). index.html에 qty-sales-data.js 로드 추가. ※월별 매출현황 계층형 소계 상단 순서(2026-11-19 타담당자 수정) 그대로 유지.
@@ -853,8 +856,12 @@ function buildQtyTable() {
       body += `<tr class="normal">${bizCell()}${ch}<td class="c-ms-biz">${escape(r.분류)}</td>${vcells(r.t, r.a)}</tr>`;
     });
     body += `<tr class="subtotal"><td class="c-ms-biz">소계</td>${vcells(onT, onA)}</tr>`;
-    // 기타(채널=기타, 분류 없음 → 채널+분류 병합)
-    body += `<tr class="normal">${bizCell()}<td class="qt-ch" colspan="2">기타</td>${vcells(b.etc ? b.etc.t : 0, b.etc ? b.etc.a : 0)}</tr>`;
+    // 기타(채널=기타). 분류 라벨 있으면(form, 예 '지마켓(교구), 직납등') 채널+분류 분리, 없으면 병합
+    const etcLbl = (b.etc && b.etc.분류) ? String(b.etc.분류) : "";
+    const etcT = b.etc ? b.etc.t : 0, etcA = b.etc ? b.etc.a : 0;
+    body += etcLbl
+      ? `<tr class="normal">${bizCell()}<td class="qt-ch">기타</td><td class="c-ms-biz">${escape(etcLbl)}</td>${vcells(etcT, etcA)}</tr>`
+      : `<tr class="normal">${bizCell()}<td class="qt-ch" colspan="2">기타</td>${vcells(etcT, etcA)}</tr>`;
     // 합계(사업별)
     body += `<tr class="total">${bizCell()}<td class="qt-ch" colspan="2">합계</td>${vcells(totT, totA)}</tr>`;
   });
@@ -1056,16 +1063,23 @@ function renderMonthlySales(ms) {
     : "";
 
   const hasQty = qtyAvailable();
-  const salesInner = `${closingBar}${tableHtml}${ms.note ? `<div class="sales-note">${escape(ms.note)}</div>` : ""}`;
-  const bodyHTML = hasQty
-    ? `
-      <div class="ms-tabs" role="tablist">
-        <button class="ms-tab on" type="button" data-mtab="sales">매출</button>
-        <button class="ms-tab" type="button" data-mtab="qty">수량</button>
+  const noteHTML = ms.note ? `<div class="sales-note">${escape(ms.note)}</div>` : "";
+  let bodyHTML;
+  if (hasQty) {
+    // 매출/수량 세그먼트 탭(좌) + 가마감 버튼(우)을 한 행(.sales-head)에
+    bodyHTML = `
+      <div class="sales-head">
+        <div class="ms-tabs tseg" role="tablist">
+          <button class="ms-tab on" type="button" data-mtab="sales">매출</button>
+          <button class="ms-tab" type="button" data-mtab="qty">수량</button>
+        </div>
+        ${closingBar}
       </div>
-      <div class="ms-pane" data-mpane="sales">${salesInner}</div>
-      <div class="ms-pane" data-mpane="qty" hidden>${buildQtyTable()}</div>`
-    : salesInner;
+      <div class="ms-pane" data-mpane="sales">${tableHtml}${noteHTML}</div>
+      <div class="ms-pane" data-mpane="qty" hidden>${buildQtyTable()}</div>`;
+  } else {
+    bodyHTML = `${closingBar}${tableHtml}${noteHTML}`;
+  }
   el.innerHTML = `
     <div class="sales-block">
       ${bodyHTML}
@@ -1073,11 +1087,13 @@ function renderMonthlySales(ms) {
       ${buildTrendExpander()}
     </div>
   `;
-  // 매출/수량 탭 전환
+  // 매출/수량 탭 전환 (가마감 버튼은 매출 탭에서만 노출)
   el.querySelectorAll('.ms-tab').forEach(t => t.addEventListener('click', () => {
     const which = t.getAttribute('data-mtab');
     el.querySelectorAll('.ms-tab').forEach(x => x.classList.toggle('on', x === t));
     el.querySelectorAll('.ms-pane').forEach(p => { p.hidden = p.getAttribute('data-mpane') !== which; });
+    const tb = el.querySelector('.sales-head .sales-toolbar');
+    if (tb) tb.style.visibility = which === 'sales' ? '' : 'hidden';
   }));
 
   el.querySelectorAll('.reason-btn').forEach(btn => {
