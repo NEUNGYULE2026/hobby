@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.107
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.108
+ *
+ * v3.108 변경 (2026-12-09)
+ *  - **총매출 추세 중고등·ELT 진행월(시트 오버라이드) 복구**. 시트가 그룹형(채널영업팀 + 사업행 영어/수학/국어/교과서/AIDT/B&G/OUP/NETIMES)으로 개편되며 '중고등'·'ELT' 라벨 행이 사라져 `buildTrendOverride`의 `/중고등/`·`/ELT/` 매칭이 실패 → 중고등·ELT 진행월 총매출이 0으로 빠지던 문제 수정. **중고등=영어+수학+국어+교과서+AIDT, ELT=B&G+OUP 사업행 실적 총출고 합산**으로 보정(MID_BIZ/ELT_BIZ Set, 단일 '중고등'/'ELT' 행 없을 때만). 구 평면형 단일 행도 호환. (완결월·출고수량·데이터 무관 — 진행월 총매출 표시 복구만)
  *
  * v3.107 변경 (2026-12-03)
  *  - 수량 표 헤더를 form 그대로 **단행(2단 헤더 폐기)**: 사업|채널|분류|**(12월) 목표 수량**|**( ~12월 02일) 누적 실적**|**진척율(총출고기준)**. 기존 '목표/실적' 그룹 + '총출고(수량)' 하위행 2단 구조 제거(form엔 단행). 헤더 문구는 qty-sales-data의 targetLabel/actualLabel/progressLabel/progressBasis로(=form 헤더 셀 그대로 생성). qty-data v2.3. 수치·구조·집계 불변. (표시만)
@@ -1903,19 +1906,30 @@ function buildTrendOverride(rows) {
   if (!Array.isArray(rows) || !rows.length) return null;
   const ov = {};
   let partSum = 0, hasPart = false;
+  // 신 그룹형 시트(채널영업팀 + 사업행 '영어/수학/국어/교과서/AIDT/B&G/OUP/NETIMES'…, hier) 대응:
+  // 추세 그룹 '중고등'=영어+수학+국어+교과서+AIDT 합, 'ELT'=B&G+OUP 합. 단일 '중고등'/'ELT' 라벨 행이 없을 때 사업행 합으로 보정(2026-12-09).
+  const MID_BIZ = new Set(["영어", "수학", "국어", "교과서", "AIDT"]);
+  const ELT_BIZ = new Set(["B&G", "OUP"]);
+  let midSum = 0, midHas = false, eltSum = 0, eltHas = false;
   rows.forEach(r => {
     const lbl = String(r && r.label != null ? r.label : "");
     const s = Number(r && r.shipped);
     if (!isFinite(s)) return;
-    if (/중고등|영업\s*1\s*파트/.test(lbl))      { ov["중고등"] = s; partSum += s; hasPart = true; }  // 구 영업1파트/중고등영업팀
-    else if (/NELT|엔이튜터/i.test(lbl))      { if (ov["NELT"] == null) { ov["NELT"] = s; partSum += s; hasPart = true; } }  // ⚠️ ELT보다 먼저('NELT'⊃'ELT' 오탐 방지). 현재 시트엔 NELT 행 없음(진행월 폴백 0)
-    else if (/ELT|영업\s*2\s*파트/.test(lbl)) { ov["ELT"] = s; partSum += s; hasPart = true; }  // 구 영업2파트/ELT영업팀
-    else if (/Times|영업마케팅/i.test(lbl))   { if (ov["TIMES"] == null) { ov["TIMES"] = s; partSum += s; hasPart = true; } }  // (영업마케팅팀) TIMES(키 대문자)
+    const L = lbl.trim();
+    if (MID_BIZ.has(L)) { midSum += s; midHas = true; }   // 그룹형 사업행 합산 → 중고등
+    if (ELT_BIZ.has(L)) { eltSum += s; eltHas = true; }   // 그룹형 사업행 합산 → ELT
+    if (/중고등|영업\s*1\s*파트/.test(lbl))      { ov["중고등"] = s; partSum += s; hasPart = true; }  // 구 영업1파트/중고등영업팀(평면형 단일 행)
+    else if (/NELT|엔이튜터/i.test(lbl))      { if (ov["NELT"] == null) { ov["NELT"] = s; partSum += s; hasPart = true; } }  // ⚠️ ELT보다 먼저('NELT'⊃'ELT' 오탐 방지)
+    else if (/ELT|영업\s*2\s*파트/.test(lbl)) { ov["ELT"] = s; partSum += s; hasPart = true; }  // 구 영업2파트/ELT영업팀(평면형 단일 행)
+    else if (/Times|영업마케팅/i.test(lbl))   { if (ov["TIMES"] == null) { ov["TIMES"] = s; partSum += s; hasPart = true; } }  // (영업마케팅팀) TIMES / NETIMES
     else if (/주니어랩|CP\(/.test(lbl))    { if (ov["주니어랩"] == null) { ov["주니어랩"] = s; partSum += s; hasPart = true; } }  // CP(주니어랩)=JL(FC)
     else if (/저작권/.test(lbl))          { if (ov["저작권"] == null) ov["저작권"] = s; }
     else if (/리플릿/.test(lbl))          { if (ov["리플릿"] == null) ov["리플릿"] = s; }
     if (r && r.type === "total")          { ov["전체"] = s; }
   });
+  // 그룹형: 단일 '중고등'/'ELT' 행이 없으면 사업행 합으로 보정
+  if (ov["중고등"] == null && midHas) { ov["중고등"] = midSum; partSum += midSum; hasPart = true; }
+  if (ov["ELT"] == null && eltHas)   { ov["ELT"] = eltSum; partSum += eltSum; hasPart = true; }
   // 합계행이 없으면 파트 합으로 전체 보정
   if (ov["전체"] == null && hasPart) ov["전체"] = partSum;
   return Object.keys(ov).length ? ov : null;
