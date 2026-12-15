@@ -179,7 +179,7 @@ tr.dr-detail>td{padding:0;background:#141f38;border-bottom:1px solid var(--line)
     <select id="mode">
       <option value="annual">연간YoY</option>
       <option value="month">월간YoY</option>
-      <option value="custom">기간YoY</option>
+      <option value="custom" selected>기간YoY</option>
     </select></div>
   <div class="grp" id="month-wrap" style="display:none"><label>월 선택</label>
     <select id="monthSel"></select></div>
@@ -1045,9 +1045,8 @@ const d1=document.getElementById('d1'),d2=document.getElementById('d2');
 (function(){var dd=DATA.ac['26'].d,mn=1e9,mx=-1;for(var i=0;i<dd.length;i++){var v=dd[i];if(v<mn)mn=v;if(v>mx)mx=v;}
  var pad=function(n){return(n<10?'0':'')+n;},fv=function(v){return '2026-'+pad(Math.floor(v/100))+'-'+pad(v%100);};
  var lo=fv(mn),hi=fv(mx);d1.min=lo;d2.min=lo;d1.max=hi;d2.max=hi;  // 26년 데이터 기준일에서 동적 산출
- var hd=new Date(2026,Math.floor(mx/100)-1,mx%100),ld=new Date(hd);ld.setMonth(ld.getMonth()-1);
- var ls=ld.getFullYear()+'-'+pad(ld.getMonth()+1)+'-'+pad(ld.getDate());if(ls<lo)ls=lo;
- d1.value=ls;d2.value=hi;})();  // 기본: 최근 약 1개월(기준일 포함)
+ var ls='2026-'+pad(Math.floor(mx/100))+'-01';if(ls<lo)ls=lo;
+ d1.value=ls;d2.value=hi;})();  // 기본: 당월 1일 ~ 데이터 마지막일(기간YoY)
 function syncControls(){const m=document.getElementById('mode').value;
   document.getElementById('month-wrap').style.display=m==='month'?'inline-flex':'none';
   document.getElementById('custom-wrap').style.display=m==='custom'?'inline-flex':'none';}
