@@ -1,5 +1,8 @@
 /**
- * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.108
+ * 채널마케팅본부 주간 대시보드 — 프론트엔드 v3.109
+ *
+ * v3.109 변경 (2026-12-16)
+ *  - **수량 탭 헤더 날짜를 매출 탭과 동적 연동**. 기존엔 qty-sales-data의 고정 라벨(집계 시점)이라 시트가 진행하면 매출(시트 progressCut)과 날짜가 어긋남(예 매출 ~12/16 vs 수량 ~12/09). `buildQtyTable(headers)`가 `ms.headers.actualGroup`(='( ~M월 D일) 누적 실적', 매출 탭과 동일 소스)·`targetGroup`+' 수량'을 사용 → 수량 헤더가 항상 매출과 같은 시트 날짜 표시. 시트 헤더 없으면 QTY_SALES 라벨 폴백. ⚠️**라벨은 시트 날짜, 수치는 판매데이터 집계 cut까지**라 판매데이터가 시트보다 뒤처지면 헤더가 앞설 수 있음(진척율 과소) → 판매데이터 갱신 시 재집계로 해소. (표시만, 데이터·집계 무관)
  *
  * v3.108 변경 (2026-12-09)
  *  - **총매출 추세 중고등·ELT 진행월(시트 오버라이드) 복구**. 시트가 그룹형(채널영업팀 + 사업행 영어/수학/국어/교과서/AIDT/B&G/OUP/NETIMES)으로 개편되며 '중고등'·'ELT' 라벨 행이 사라져 `buildTrendOverride`의 `/중고등/`·`/ELT/` 매칭이 실패 → 중고등·ELT 진행월 총매출이 0으로 빠지던 문제 수정. **중고등=영어+수학+국어+교과서+AIDT, ELT=B&G+OUP 사업행 실적 총출고 합산**으로 보정(MID_BIZ/ELT_BIZ Set, 단일 '중고등'/'ELT' 행 없을 때만). 구 평면형 단일 행도 호환. (완결월·출고수량·데이터 무관 — 진행월 총매출 표시 복구만)
@@ -838,7 +841,7 @@ function renderKpiDetailBody(bodyEl, rows) {
  * ============================================================ */
 function qtyAvailable() { return typeof QTY_SALES !== "undefined" && QTY_SALES && Array.isArray(QTY_SALES.businesses) && QTY_SALES.businesses.length > 0; }
 
-function buildQtyTable() {
+function buildQtyTable(headers) {
   if (!qtyAvailable()) return "";
   const Q = QTY_SALES;
   const nf = v => (v === null || v === undefined || Number(v) === 0) ? "-" : Number(v).toLocaleString("en-US");
@@ -878,9 +881,12 @@ function buildQtyTable() {
     // 합계(사업별)
     body += `<tr class="total">${bizCell()}<td class="qt-ch" colspan="2">합계</td>${vcells(totT, totA)}</tr>`;
   });
-  // 헤더는 form 그대로 단행(목표=(12월) 목표 수량 / 실적=(~기준일) 누적 실적 / 진척율+보조)
-  const tgtG = escape(Q.targetLabel || "(12월) 목표 수량");
-  const actG = escape(Q.actualLabel || "누적 실적");
+  // 헤더 날짜는 매출 탭과 동일하게 구글시트 헤더(progressCut 반영, ms.headers)를 따라감(2026-12-16) — 시트 헤더 없으면 form/QTY_SALES 폴백.
+  // ⚠️ 라벨 날짜는 시트 기준, 수치는 판매데이터 집계 시점(cut)까지라, 판매데이터가 시트보다 뒤처지면 헤더가 앞설 수 있음(진척율 과소 주의 — 판매데이터 갱신 시 재집계로 해소).
+  const H = headers || {};
+  const tg = H.targetGroup ? String(H.targetGroup) : "";
+  const tgtG = escape(tg ? (/수량/.test(tg) ? tg : tg + " 수량") : (Q.targetLabel || "(12월) 목표 수량"));
+  const actG = escape(H.actualGroup ? String(H.actualGroup) : (Q.actualLabel || "누적 실적"));
   const progL = escape(Q.progressLabel || "진척율");
   const progB = escape(Q.progressBasis || "(총출고기준)");
   return `
@@ -1088,7 +1094,7 @@ function renderMonthlySales(ms) {
         ${closingBar}
       </div>
       <div class="ms-pane" data-mpane="sales">${tableHtml}${noteHTML}</div>
-      <div class="ms-pane" data-mpane="qty" hidden>${buildQtyTable()}</div>`;
+      <div class="ms-pane" data-mpane="qty" hidden>${buildQtyTable(h)}</div>`;
   } else {
     bodyHTML = `${closingBar}${tableHtml}${noteHTML}`;
   }
